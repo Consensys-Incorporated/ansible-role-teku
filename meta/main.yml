@@ -1,11 +1,12 @@
 ---
 galaxy_info:
   author: Consensys
+  namespace: consensys
   role_name: teku
   description: Teku is an open-source java enterprise ethereum 2 client
   company: PegaSysEng
   license: license (Apache)
-  min_ansible_version: 2.6
+  min_ansible_version: "2.6"
   platforms:
     - name: Ubuntu
       versions:
@@ -13,8 +14,7 @@ galaxy_info:
         - noble
     - name: Fedora
       versions:
-        - "44"
-        - "43"
+        - all
   galaxy_tags:
     - teku
     - blockchain

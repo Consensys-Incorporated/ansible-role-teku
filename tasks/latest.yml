@@ -18,4 +18,3 @@
 - name: latest | Information
   ansible.builtin.debug:
     msg: "Latest Teku version is {{ _teku_version }}"
-

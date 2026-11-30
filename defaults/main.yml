@@ -1,7 +1,7 @@
 ---
 # Teku has the following operating modes:
 
-# 1. Combined = beacon + validator as a single unified process. This is generally used for dev / limited resources 
+# 1. Combined = beacon + validator as a single unified process. This is generally used for dev / limited resources
 #       teku_combined_enabled = true (default)
 
 # 2. Beacon + Validator = beacon + validator, each as a separate processes on the same machine. If you wish to run them seperately on different machines, use option 3 & 4 below
@@ -9,7 +9,7 @@
 #       teku_beacon_enabled = true
 #       teku_valdiator_enabled = true
 
-# 3. Beacon = only the beacon client 
+# 3. Beacon = only the beacon client
 #       teku_combined_enabled = false
 #       teku_beacon_enabled = true
 
@@ -70,24 +70,24 @@ teku_network: minimal
 teku_genesis_state: ""
 teku_initial_state: ""
 teku_host_ip: ""
-#node
+# node
 teku_p2p_enabled: true
 teku_p2p_interface: 0.0.0.0
 teku_p2p_port: 9000
 teku_p2p_advertised_port: 9000
 teku_p2p_discovery_enabled: true
 teku_p2p_discovery_site_local_addresses_enabled: false
-#interop
+# interop
 teku_interop_genesis_time: 0
 teku_interop_owned_validator_start_index: 0
 teku_interop_owned_validator_count: 64
 teku_interop_number_of_validators: 64
 teku_interop_enabled: false
-#validators
+# validators
 teku_validators_key_file: ""
-#deposit
+# deposit
 teku_deposit_mode: "normal"
-teku_deposit_input_file: "" #"validator_test_data.json"
+teku_deposit_input_file: ""  # "validator_test_data.json"
 teku_deposit_number_validators: 64
 teku_deposit_contract_address: "0x"
 teku_metrics_enabled: true
