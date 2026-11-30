@@ -4,7 +4,7 @@
     dest: "{{ teku_version_info_file }}"
     owner: "{{ teku_user }}"
     group: "{{ teku_group }}"
-    mode: 0644
+    mode: "0644"
   become: true
   when: >
     teku_beacon_enabled or
@@ -17,7 +17,6 @@
     dest: "{{ teku_validator_version_info_file }}"
     owner: "{{ teku_user }}"
     group: "{{ teku_group }}"
-    mode: 0644
+    mode: "0644"
   become: true
   when: teku_validator_keys is defined and teku_validator_keys != []
-

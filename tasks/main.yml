@@ -11,12 +11,12 @@
   ansible.builtin.include_tasks: latest.yml
   when: teku_version == 'latest'
 
-- name:  main | Include OS and distribution specific variables
+- name: main | Include OS and distribution specific variables
   ansible.builtin.include_vars: "{{ item }}"
   with_first_found:
     - files:
-        - "{{ ansible_distribution|lower }}.yml"
-        - "{{ ansible_os_family|lower }}.yml"
+        - "{{ ansible_distribution | lower }}.yml"
+        - "{{ ansible_os_family | lower }}.yml"
       skip: true
 
 - name: main | Get IP address to bind to if not provided
@@ -26,7 +26,7 @@
 - name: Compile teku
   ansible.builtin.include_tasks: "compile.yml"
   when: teku_build_from_source | bool
-  
+
 - name: main | Install teku
   ansible.builtin.include_tasks: install.yml
 

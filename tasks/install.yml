@@ -52,7 +52,7 @@
 - name: install | Ensure Teku group exists
   ansible.builtin.group:
     name: "{{ teku_group }}"
-    gid: "{{ teku_gid }}"    
+    gid: "{{ teku_gid }}"
     state: present
   become: true
 
@@ -60,17 +60,16 @@
   ansible.builtin.user:
     comment: Teku client user
     name: "{{ teku_user }}"
-    uid: "{{ teku_uid }}"    
+    uid: "{{ teku_uid }}"
     group: "{{ teku_group }}"
   become: true
 
-- name: install | Create directories
+- name: install | Create directories  # noqa: risky-file-permissions (keep existing modes)
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
     owner: "{{ teku_user }}"
     group: "{{ teku_group }}"
-    recurse: true    
   loop:
     - "{{ teku_base_dir }}"
     - "{{ teku_install_dir }}"
@@ -79,16 +78,54 @@
     - "{{ teku_data_dir }}"
     - "{{ teku_validator_data_dir }}"
   become: true
+  register: teku_dirs
 
-- name: install | Ownership init marker
-  ansible.builtin.stat:
-    path: "{{ teku_data_dir }}/.ownership_initialized"
-  register: ownership_marker
+# The teku user and group have fixed IDs (teku_uid, teku_gid), so these directories stay correctly owned. They are
+# only re-owned when a file isn't, e.g. a data volume restored from a snapshot taken before the IDs were fixed. A
+# recursive chown on every run walks the live database and fails when the client deletes a file mid-walk.
+- name: install | Find files not owned by the teku user
+  ansible.builtin.command:
+    argv:
+      - find
+      - "{{ item }}"
+      - (
+      - "!"
+      - -uid
+      - "{{ teku_uid }}"
+      - -o
+      - "!"
+      - -gid
+      - "{{ teku_gid }}"
+      - )
+      - -print
+      - -quit
+  loop: "{{ teku_dirs.results | map(attribute='item') | list }}"
+  register: teku_misowned
+  changed_when: false
+  # 1: a file was deleted while find was walking the directory
+  failed_when: teku_misowned.rc not in [0, 1]
+  become: true
+
+- name: install | Fix ownership of directories with files not owned by the teku user
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    state: directory
+    owner: "{{ teku_user }}"
+    group: "{{ teku_group }}"
+    recurse: true
+  loop: "{{ teku_misowned.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stdout | length > 0
+  become: true
 
 - name: install | Setup logrotate
   ansible.builtin.template:
     src: "logrotate/teku"
     dest: "/etc/logrotate.d/teku"
+    owner: root
+    group: root
+    mode: "0644"
   become: true
 
 - name: install | Populate service facts
@@ -137,34 +174,16 @@
         (item.state | default('') == "stopped")
   loop: "{{ teku_systemd_stopped.results }}"
 
-- block:
-    - name: install | One-time recursive ownership of data dir
-      ansible.builtin.file:
-        path: "{{ teku_data_dir }}"
-        state: directory
-        owner: "{{ teku_user }}"
-        group: "{{ teku_group }}"
-        recurse: true
-      become: true
-
-    - name: install | Record that ownership was initialized
-      ansible.builtin.copy:
-        dest: "{{ teku_data_dir }}/.ownership_initialized"
-        content: "initialized: {{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
-        owner: "{{ teku_user }}"
-        group: "{{ teku_group }}"
-        mode: "0644"
-      become: true
-  when: not ownership_marker.stat.exists
-
-# Unarchive once if it’s a tarball
-# Unarchive twice if it’s an artifact ie a tar in a zip
 - name: install | Determine Teku download type
   ansible.builtin.set_fact:
     _teku_download_base: "/tmp/teku-{{ _teku_version }}"
 
 # case 1 - normal case - release
-- block:
+- name: install | Install Teku from a release tarball
+  when:
+    - not (teku_build_from_source | bool)
+    - teku_download_url.endswith('.tar.gz')
+  block:
     - name: install | Download Teku release tarball
       ansible.builtin.get_url:
         url: "{{ teku_download_url }}"
@@ -197,16 +216,16 @@
         state: absent
       become: true
 
-  when:
-    - not ( teku_build_from_source | bool )
-    - teku_download_url.endswith('.tar.gz')
-
 # case 2 - get from gha artifacts
 # WARNING - what you want to use here is something in this format `https://github.com/Consensys-Incorporated/teku/actions/runs/21675139846/artifacts/5425252727`
 #           You get this from GHA and use only the `distribution-tar`; not the zip.
 #           It seems counter intuitive I know, but GHA wraps all artifacts in a zip so we effectively do
 #           download zip -> unzip it -> untar teku -> move it to the right place -> proceed
-- block:
+- name: install | Install Teku from a GitHub Actions artifact
+  when:
+    - not (teku_build_from_source | bool)
+    - not teku_download_url.endswith('.tar.gz')
+  block:
     - name: install | Normalize Teku artifact API download URL
       ansible.builtin.set_fact:
         _teku_artifact_api_url: "https://api.github.com/repos/Consensys-Incorporated/teku/actions/artifacts/{{ teku_download_url | regex_search('artifacts/([0-9]+)', '\\1') | first }}/zip"
@@ -223,7 +242,7 @@
     # Token permissions needed (fine-grained PAT scoped to Consensys-Incorporated/teku):
     #   - Actions: Read-only  (to download workflow artifacts)
     #   - Contents: Read-only (to access repository content if needed)
-    - name: install | Download Teku artifact zip (curl)
+    - name: install | Download Teku artifact zip (curl)  # noqa: command-instead-of-module (see comment above)
       ansible.builtin.command: >
         curl -L
         -H "Authorization: Bearer {{ github_teku_token }}"
@@ -262,7 +281,7 @@
         mode: "0755"
       become: true
 
-    - name: install | Debug List contents of the zip file (before extraction)
+    - name: install | Debug List contents of the zip file (before extraction)  # noqa: command-instead-of-module (unarchive cannot list)
       ansible.builtin.command: unzip -l {{ _teku_download_base }}.zip
       register: unzip_list
       failed_when: false
@@ -289,7 +308,7 @@
 
     - name: install | Debug Show found tarball path
       ansible.builtin.debug:
-        msg: "Found tarball: {{ _teku_artifact_tar.files }}"      
+        msg: "Found tarball: {{ _teku_artifact_tar.files }}"
 
     - name: install | Extract Teku tarball from artifact
       ansible.builtin.unarchive:
@@ -316,13 +335,10 @@
         state: absent
       become: true
 
-  when:
-    - not (teku_build_from_source | bool)
-    - not teku_download_url.endswith('.tar.gz')
-
-
 # case 3 - install from the local build
-- block:
+- name: install | Install Teku from a local build
+  when: teku_build_from_source | bool
+  block:
     - name: install | Extract Teku (built from source)
       ansible.builtin.unarchive:
         src: "{{ _teku_source_tarball }}"
@@ -341,8 +357,6 @@
         path: "{{ _teku_source_tarball }}"
         state: absent
       become: true
-
-  when: teku_build_from_source | bool
 
 ## Now that we have the installation done from all these various places
 - name: install | Create a symlink to current

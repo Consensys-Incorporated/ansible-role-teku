@@ -20,6 +20,7 @@
     dest: "{{ teku_config_file }}"
     owner: "{{ teku_user }}"
     group: "{{ teku_group }}"
+    mode: "0644"
   become: true
   register: config_toml
 
@@ -44,6 +45,7 @@
     dest: "{{ teku_service_file }}"
     owner: "root"
     group: "root"
+    mode: "0644"
   become: true
   when: teku_managed_service|bool
   register: systemd_file
@@ -54,6 +56,7 @@
     dest: "{{ teku_service_file }}"
     owner: "root"
     group: "root"
+    mode: "0644"
   become: true
   when: teku_managed_service|bool
   register: systemd_file
