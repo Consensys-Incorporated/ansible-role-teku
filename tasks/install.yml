@@ -64,13 +64,12 @@
     group: "{{ teku_group }}"
   become: true
 
-- name: install | Create directories
+- name: install | Create directories  # noqa: risky-file-permissions (keep existing modes)
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
     owner: "{{ teku_user }}"
     group: "{{ teku_group }}"
-    recurse: true    
   loop:
     - "{{ teku_base_dir }}"
     - "{{ teku_install_dir }}"
@@ -79,11 +78,46 @@
     - "{{ teku_data_dir }}"
     - "{{ teku_validator_data_dir }}"
   become: true
+  register: teku_dirs
 
-- name: install | Ownership init marker
-  ansible.builtin.stat:
-    path: "{{ teku_data_dir }}/.ownership_initialized"
-  register: ownership_marker
+# The teku user and group have fixed IDs (teku_uid, teku_gid), so these directories stay correctly owned. They are
+# only re-owned when a file isn't, e.g. a data volume restored from a snapshot taken before the IDs were fixed. A
+# recursive chown on every run walks the live database and fails when the client deletes a file mid-walk.
+- name: install | Find files not owned by the teku user
+  ansible.builtin.command:
+    argv:
+      - find
+      - "{{ item }}"
+      - (
+      - "!"
+      - -uid
+      - "{{ teku_uid }}"
+      - -o
+      - "!"
+      - -gid
+      - "{{ teku_gid }}"
+      - )
+      - -print
+      - -quit
+  loop: "{{ teku_dirs.results | map(attribute='item') | list }}"
+  register: teku_misowned
+  changed_when: false
+  # 1: a file was deleted while find was walking the directory
+  failed_when: teku_misowned.rc not in [0, 1]
+  become: true
+
+- name: install | Fix ownership of directories with files not owned by the teku user
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    state: directory
+    owner: "{{ teku_user }}"
+    group: "{{ teku_group }}"
+    recurse: true
+  loop: "{{ teku_misowned.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stdout | length > 0
+  become: true
 
 - name: install | Setup logrotate
   ansible.builtin.template:
@@ -137,28 +171,6 @@
         (item.state | default('') == "stopped")
   loop: "{{ teku_systemd_stopped.results }}"
 
-- block:
-    - name: install | One-time recursive ownership of data dir
-      ansible.builtin.file:
-        path: "{{ teku_data_dir }}"
-        state: directory
-        owner: "{{ teku_user }}"
-        group: "{{ teku_group }}"
-        recurse: true
-      become: true
-
-    - name: install | Record that ownership was initialized
-      ansible.builtin.copy:
-        dest: "{{ teku_data_dir }}/.ownership_initialized"
-        content: "initialized: {{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
-        owner: "{{ teku_user }}"
-        group: "{{ teku_group }}"
-        mode: "0644"
-      become: true
-  when: not ownership_marker.stat.exists
-
-# Unarchive once if it’s a tarball
-# Unarchive twice if it’s an artifact ie a tar in a zip
 - name: install | Determine Teku download type
   ansible.builtin.set_fact:
     _teku_download_base: "/tmp/teku-{{ _teku_version }}"
