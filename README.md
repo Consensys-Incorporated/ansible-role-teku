@@ -109,6 +109,23 @@ Teku has the following operating modes:
       teku_validator_enabled: true
       ```
 
+#### Installing from a GitHub Actions artifact
+
+By default Teku is downloaded from the GitHub [releases](https://github.com/Consensys-Incorporated/teku/releases) page. To install a build that hasn't been released yet, point `teku_download_url` at a GitHub Actions artifact instead. Any URL that doesn't end in `.tar.gz` is treated as an artifact link.
+
+1. Open the workflow run in GitHub Actions and copy the link to its `distribution-tar` artifact (not the zip artifact). It looks like `https://github.com/Consensys-Incorporated/teku/actions/runs/<run-id>/artifacts/<artifact-id>`.
+2. Create a fine-grained personal access token scoped to `Consensys-Incorporated/teku` with these permissions:
+   - Actions: Read-only (to download workflow artifacts)
+   - Contents: Read-only
+3. Set the variables, keeping the token in a vault rather than in plain text:
+      ```yaml
+      teku_version: 26.11.1-dev  # still required; it is used to name the temporary download files
+      teku_download_url: "https://github.com/Consensys-Incorporated/teku/actions/runs/<run-id>/artifacts/<artifact-id>"
+      github_teku_token: "{{ vault_github_teku_token }}"
+      ```
+
+The role downloads the artifact zip through the GitHub API, extracts the Teku tarball from it and installs it to `teku_install_dir`.
+
 All variables which can be overridden are stored in [defaults/main.yml](defaults/main.yml) file. By and large these variables are configuration options. Please refer to the teku [docs](https://docs.teku.consensys.net/en/latest) for more information
 
 | Name                                       | Default Value                                                                                                                | Description                                          |
@@ -123,7 +140,8 @@ All variables which can be overridden are stored in [defaults/main.yml](defaults
 | `teku_version`                             | ___unset___                                                                                                                  | __REQUIRED__ Version of teku to install and run. All available versions are listed on our teku [releases](https://github.com/PegaSysEng/teku/releases) page. Can use `latest` to discover the latest released version |
 | `teku_user`                                | teku                                                                                                                         | teku user                               |
 | `teku_group`                               | teku                                                                                                                         | teku group                              |
-| `teku_download_url`                        | https://artifacts.consensys.net/public/teku/raw/names/teku.tar.gz/versions/{{ teku_version }}/teku-{{ teku_version }}.tar.gz | The download tar.gz file used. You can use this if you need to retrieve teku from a custom location such as an internal repository.                         |
+| `teku_download_url`                        | https://github.com/Consensys-Incorporated/teku/releases/download/{{ teku_version }}/teku-{{ teku_version }}.tar.gz | The download tar.gz file used. You can use this if you need to retrieve teku from a custom location such as an internal repository, or set it to a GitHub Actions artifact link (see [Installing from a GitHub Actions artifact](#installing-from-a-github-actions-artifact)). |
+| `github_teku_token`                        | ___unset___                                                                                                                  | GitHub fine-grained token used to download a GitHub Actions artifact. Only required when `teku_download_url` is an artifact link. |
 | `teku_install_dir`                         | /opt/teku                                                                                                                    | Path to install to                      |
 | `teku_config_dir`                          | /etc/teku                                                                                                                    | Path for default configuration          |
 | `teku_data_dir`                            | /opt/teku/data                                                                                                               | Path for data directory                 |
