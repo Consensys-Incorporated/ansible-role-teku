@@ -257,10 +257,6 @@
       changed_when: true
       become: true
 
-    - name: install | Debug Show curl result
-      ansible.builtin.debug:
-        msg: "Curl result: {{ curl_result }}"
-
     - name: install | Debug Show curl response code
       ansible.builtin.debug:
         msg: "Curl response code: {{ curl_result.rc }}"
