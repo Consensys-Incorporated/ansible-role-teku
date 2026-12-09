@@ -242,24 +242,38 @@
     # Token permissions needed (fine-grained PAT scoped to Consensys-Incorporated/teku):
     #   - Actions: Read-only  (to download workflow artifacts)
     #   - Contents: Read-only (to access repository content if needed)
-    - name: install | Download Teku artifact zip (curl)  # noqa: command-instead-of-module (see comment above)
-      ansible.builtin.command: >
-        curl -L
-        -H "Authorization: Bearer {{ github_teku_token }}"
-        -H "Accept: application/vnd.github+json"
-        -H "User-Agent: ansible-teku-installer"
-        -o {{ _teku_download_base }}.zip
-        {{ _teku_artifact_api_url }}
-      register: curl_result
-      retries: 5
-      delay: 10
-      until: curl_result.rc == 0
-      changed_when: true
-      become: true
+    #
+    # The token goes in a curl config file instead of on the command line, so it isn't printed with the task result.
+    - name: install | Download Teku artifact zip
+      block:
+        - name: install | Write curl config with the GitHub token
+          ansible.builtin.copy:
+            content: 'header = "Authorization: Bearer {{ github_teku_token }}"'
+            dest: "{{ _teku_download_base }}.curlrc"
+            mode: "0600"
+          no_log: true
+          become: true
 
-    - name: install | Debug Show curl result
-      ansible.builtin.debug:
-        msg: "Curl result: {{ curl_result }}"
+        - name: install | Download Teku artifact zip (curl)  # noqa: command-instead-of-module (see comment above)
+          ansible.builtin.command: >
+            curl --fail --silent --show-error -L
+            -K {{ _teku_download_base }}.curlrc
+            -H "Accept: application/vnd.github+json"
+            -H "User-Agent: ansible-teku-installer"
+            -o {{ _teku_download_base }}.zip
+            {{ _teku_artifact_api_url }}
+          register: curl_result
+          retries: 5
+          delay: 10
+          until: curl_result.rc == 0
+          changed_when: true
+          become: true
+      always:
+        - name: install | Remove curl config
+          ansible.builtin.file:
+            path: "{{ _teku_download_base }}.curlrc"
+            state: absent
+          become: true
 
     - name: install | Debug Show curl response code
       ansible.builtin.debug:

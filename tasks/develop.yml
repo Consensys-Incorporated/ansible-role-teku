@@ -1,0 +1,72 @@
+---
+# teku_version == 'develop' means the latest master build. There is no 'develop' GitHub release, so resolve the
+# distribution-tar artifact of the newest master CI run that passed and install it through the GitHub Actions
+# artifact path in install.yml. The lookup runs once per play so every host gets the same build.
+- name: develop | Check a GitHub token is available
+  ansible.builtin.assert:
+    that: github_teku_token | default('') | length > 0
+    fail_msg: "teku_version 'develop' installs the latest master build from GitHub Actions and needs github_teku_token to be set"
+    quiet: true
+
+- name: develop | Get the latest successful master CI runs
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/Consensys-Incorporated/teku/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=10"
+    # basic auth with the token as password, as url_password is masked in the task output and headers aren't
+    url_username: x-access-token
+    url_password: "{{ github_teku_token }}"
+    force_basic_auth: true
+    headers:
+      Accept: application/vnd.github+json
+  register: _teku_develop_runs
+  retries: 3
+  delay: 5
+  until: _teku_develop_runs is succeeded
+  run_once: true
+  check_mode: false  # read-only, and the rest of the lookup needs the result
+
+# Not every successful run has the artifact (assemble is skipped on docs-only changes) and artifacts expire after
+# 14 days, so check each run, newest first.
+- name: develop | Get the distribution-tar artifact of each run
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/Consensys-Incorporated/teku/actions/runs/{{ item.id }}/artifacts?name=distribution-tar"
+    # basic auth with the token as password, as url_password is masked in the task output and headers aren't
+    url_username: x-access-token
+    url_password: "{{ github_teku_token }}"
+    force_basic_auth: true
+    headers:
+      Accept: application/vnd.github+json
+  loop: "{{ _teku_develop_runs.json.workflow_runs }}"
+  loop_control:
+    label: "{{ item.id }}"
+  register: _teku_develop_run_artifacts
+  retries: 3
+  delay: 5
+  until: _teku_develop_run_artifacts is succeeded
+  run_once: true
+  check_mode: false  # read-only, and the rest of the lookup needs the result
+
+# run_once applies this fact to every host in the play, including hosts not on develop, so it's kept separate from
+# teku_download_url, which is set per host below.
+- name: develop | Pick the newest non-expired artifact
+  ansible.builtin.set_fact:
+    _teku_develop_artifact: "{{ _teku_develop_run_artifacts.results | map(attribute='json.artifacts') | flatten | rejectattr('expired') | first | default({}) }}"
+  run_once: true
+
+- name: develop | Check a master build was found
+  ansible.builtin.assert:
+    that: _teku_develop_artifact | length > 0
+    fail_msg: >-
+      No non-expired distribution-tar artifact found in the last
+      {{ _teku_develop_run_artifacts.results | length }} successful master CI runs of Consensys-Incorporated/teku
+    quiet: true
+
+- name: develop | Install the latest master build from its GitHub Actions artifact
+  ansible.builtin.set_fact:
+    teku_download_url: "https://github.com/Consensys-Incorporated/teku/actions/runs/{{ _teku_develop_artifact.workflow_run.id }}/artifacts/{{ _teku_develop_artifact.id }}"
+
+- name: develop | Information
+  ansible.builtin.debug:
+    msg: >-
+      Teku develop resolved to run {{ _teku_develop_artifact.workflow_run.id }}
+      (commit {{ _teku_develop_artifact.workflow_run.head_sha }}), artifact {{ teku_download_url }}
+  run_once: true
