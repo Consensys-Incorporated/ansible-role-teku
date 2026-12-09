@@ -135,7 +135,7 @@ teku_version: develop
 github_teku_token: "{{ vault_github_teku_token }}"
 ```
 
-The build is resolved once per play, so every host gets the same one. The run, commit and artifact URL are printed in the `develop | Information` task. The install directory stays `teku-develop`. The lookup is skipped when `teku_download_url` is set to something other than a GitHub release URL, e.g. a specific artifact link.
+The build is resolved once per batch of hosts (once per play unless the play uses `serial`), so every host in a batch gets the same one. The run, commit and artifact URL are printed in the `develop | Information` task. The install directory stays `teku-develop`. The lookup is skipped when `teku_download_url` is set to something other than a GitHub release URL, e.g. a specific artifact link.
 
 All variables which can be overridden are stored in [defaults/main.yml](defaults/main.yml) file. By and large these variables are configuration options. Please refer to the teku [docs](https://docs.teku.consensys.net/en/latest) for more information
 

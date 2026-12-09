@@ -11,22 +11,29 @@
 - name: develop | Get the latest successful master CI runs
   ansible.builtin.uri:
     url: "https://api.github.com/repos/Consensys-Incorporated/teku/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=10"
+    # basic auth with the token as password, as url_password is masked in the task output and headers aren't
+    url_username: x-access-token
+    url_password: "{{ github_teku_token }}"
+    force_basic_auth: true
     headers:
-      Authorization: "Bearer {{ github_teku_token }}"
       Accept: application/vnd.github+json
   register: _teku_develop_runs
   retries: 3
   delay: 5
   until: _teku_develop_runs is succeeded
   run_once: true
+  check_mode: false  # read-only, and the rest of the lookup needs the result
 
 # Not every successful run has the artifact (assemble is skipped on docs-only changes) and artifacts expire after
 # 14 days, so check each run, newest first.
 - name: develop | Get the distribution-tar artifact of each run
   ansible.builtin.uri:
     url: "https://api.github.com/repos/Consensys-Incorporated/teku/actions/runs/{{ item.id }}/artifacts?name=distribution-tar"
+    # basic auth with the token as password, as url_password is masked in the task output and headers aren't
+    url_username: x-access-token
+    url_password: "{{ github_teku_token }}"
+    force_basic_auth: true
     headers:
-      Authorization: "Bearer {{ github_teku_token }}"
       Accept: application/vnd.github+json
   loop: "{{ _teku_develop_runs.json.workflow_runs }}"
   loop_control:
@@ -36,6 +43,7 @@
   delay: 5
   until: _teku_develop_run_artifacts is succeeded
   run_once: true
+  check_mode: false  # read-only, and the rest of the lookup needs the result
 
 # run_once applies this fact to every host in the play, including hosts not on develop, so it's kept separate from
 # teku_download_url, which is set per host below.
