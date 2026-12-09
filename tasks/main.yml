@@ -11,6 +11,15 @@
   ansible.builtin.include_tasks: latest.yml
   when: teku_version == 'latest'
 
+# Resolve the latest master build when teku_version == 'develop'. Skipped when teku_download_url was changed from the
+# GitHub release default, which can't exist for develop, so an explicit URL (e.g. a specific artifact) wins.
+- name: main | Include task to resolve the latest develop build
+  ansible.builtin.include_tasks: develop.yml
+  when:
+    - not (teku_build_from_source | bool)
+    - teku_version == 'develop'
+    - "'/releases/download/' in teku_download_url"
+
 - name: main | Include OS and distribution specific variables
   ansible.builtin.include_vars: "{{ item }}"
   with_first_found:
